@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>每日打卡</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      padding: 20px;
+    }
+    .container {
+      background: white;
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+      max-width: 500px;
+      margin: 0 auto;
+    }
+    h1 { text-align: center; color: #333; margin-bottom: 5px; }
+    .subtitle { text-align: center; color: #666; margin-bottom: 20px; font-size: 14px; }
+    .date { text-align: center; color: #666; margin-bottom: 20px; }
+    .time-display {
+      text-align: center;
+      font-size: 48px;
+      font-weight: bold;
+      color: #333;
+      font-family: monospace;
+      margin: 20px 0;
+    }
+    .user-select {
+      width: 100%;
+      padding: 15px;
+      font-size: 16px;
+      border: 2px solid #ddd;
+      border-radius: 10px;
+      margin-bottom: 15px;
+    }
+    .btn {
+      width: 100%;
+      padding: 15px;
+      font-size: 18px;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 10px 30px rgba(102,126,234,0.4); }
+    .btn:disabled { background: #ccc; cursor: not-allowed; }
+    
+    .btn-add {
+      background: #28a745;
+      color: white;
+      margin-top: 10px;
+    }
+    
+    .new-user {
+      display: none;
+      margin-top: 15px;
+    }
+    .new-user input {
+      width: calc(100% - 100px);
+      padding: 12px;
+      font-size: 16px;
+      border: 2px solid #ddd;
+      border-radius: 10px;
+    }
+    .new-user button {
+      width: 90px;
+      padding: 12px;
+      font-size: 14px;
+      background: #28a745;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    
+    .today-list {
+      margin-top: 30px;
+      padding-top: 20px;
+      border-top: 1px solid #eee;
+    }
+    .today-list h3 { color: #333; margin-bottom: 15px; text-align: center; }
+    .clocked-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 15px;
+      background: #f8f9fa;
+      border-radius: 10px;
+      margin-bottom: 10px;
+    }
+    .clocked-name { font-weight: bold; color: #333; }
+    .clocked-time { color: #666; }
+    .empty { text-align: center; color: #999; padding: 20px; }
+    
+    .status {
+      text-align: center;
+      padding: 10px;
+      border-radius: 10px;
+      margin-top: 15px;
+      font-weight: bold;
+    }
+    .status.success { background: #d4edda; color: #155724; }
+    .status.error { background: #f8d7da; color: #721c24; }
+    
+    .admin-link {
+      text-align: center;
+      margin-top: 20px;
+      font-size: 12px;
+    }
+    .admin-link a { color: #666; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🦐 每日打卡</h1>
+    <p class="subtitle">多人共享打卡系统</p>
+    <p class="date" id="currentDate"></p>
+    
+    <div class="time-display" id="currentTime">--:--:--</div>
+    
+    <select class="user-select" id="userSelect">
+      <option value="">请选择你的名字</option>
+    </select>
+    
+    <button class="btn btn-primary" id="clockBtn" onclick="doClock()">立即打卡</button>
+    
+    <button class="btn btn-add" onclick="showNewUser()">+ 添加新用户</button>
+    
+    <div class="new-user" id="newUser">
+      <input type="text" id="newUserName" placeholder="输入用户名">
+      <button onclick="addUser()">添加</button>
+    </div>
+    
+    <div class="status" id="status"></div>
+    
+    <div class="today-list">
+      <h3>今日打卡 ({<span id="clockedCount">0</span>})</h3>
+      <div id="todayList">
+        <p class="empty">暂无打卡记录</p>
+      </div>
+    </div>
+    
+    <div class="admin-link">
+      <a href="admin.html" target="_blank">管理后台</a>
+    </div>
+  </div>
+
+  <script>
+    const API = '';
+    
+    async function loadUsers() {
+      const res = await fetch(API + '/api/users');
+      const users = await res.json();
+      const select = document.getElementById('userSelect');
+      select.innerHTML = '<option value="">请选择你的名字</option>';
+      users.forEach(u => {
+        select.innerHTML += `<option value="${u.id}">${u.name}</option>`;
+      });
+    }
+    
+    async function loadToday() {
+      const res = await fetch(API + '/api/today');
+      const records = await res.json();
+      document.getElementById('clockedCount').textContent = records.length;
+      
+      const list = document.getElementById('todayList');
+      if (records.length === 0) {
+        list.innerHTML = '<p class="empty">暂无打卡记录</p>';
+        return;
+      }
+      
+      list.innerHTML = records.map(r => `
+        <div class="clocked-item">
+          <span class="clocked-name">${r.name}</span>
+          <span class="clocked-time">${r.clock_time}</span>
+        </div>
+      `).join('');
+      
+      // 检查当前用户是否已打卡
+      const userId = document.getElementById('userSelect').value;
+      if (userId && records.find(r => r.user_id == userId)) {
+        const btn = document.getElementById('clockBtn');
+        btn.disabled = true;
+        btn.textContent = '✅ 今日已打卡';
+      }
+    }
+    
+    async function doClock() {
+      const userId = document.getElementById('userSelect').value;
+      if (!userId) {
+        showStatus('请先选择用户名', 'error');
+        return;
+      }
+      
+      const res = await fetch(API + '/api/clock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user_id: parseInt(userId) })
+      });
+      
+      const data = await res.json();
+      if (data.success) {
+        showStatus('🎉 打卡成功！', 'success');
+        document.getElementById('clockBtn').disabled = true;
+        document.getElementById('clockBtn').textContent = '✅ 今日已打卡';
+        loadToday();
+      } else {
+        showStatus(data.error || '打卡失败', 'error');
+      }
+    }
+    
+    function showNewUser() {
+      document.getElementById('newUser').style.display = 'block';
+    }
+    
+    async function addUser() {
+      const name = document.getElementById('newUserName').value.trim();
+      if (!name) return;
+      
+      const res = await fetch(API + '/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      
+      const data = await res.json();
+      if (data.id) {
+        showStatus('用户添加成功！', 'success');
+        document.getElementById('newUserName').value = '';
+        document.getElementById('newUser').style.display = 'none';
+        loadUsers();
+        document.getElementById('userSelect').value = data.id;
+      } else {
+        showStatus(data.error || '添加失败', 'error');
+      }
+    }
+    
+    function showStatus(msg, type) {
+      const el = document.getElementById('status');
+      el.textContent = msg;
+      el.className = 'status ' + type;
+      setTimeout(() => el.textContent = '', 3000);
+    }
+    
+    function updateTime() {
+      const now = new Date();
+      document.getElementById('currentTime').textContent = 
+        now.toLocaleTimeString('zh-CN');
+    }
+    
+    function updateDate() {
+      const now = new Date();
+      const options = { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' };
+      document.getElementById('currentDate').textContent = now.toLocaleDateString('zh-CN', options);
+    }
+    
+    document.getElementById('userSelect').addEventListener('change', loadToday);
+    
+    updateDate();
+    updateTime();
+    setInterval(updateTime, 1000);
+    loadUsers();
+    loadToday();
+  </script>
+</body>
+</html>
